@@ -1544,6 +1544,16 @@ let selectedSheetItemId = null;
 function selectedSheetItem() {
   return state.items.find(item => item.id === selectedSheetItemId) || state.items[0] || null;
 }
+// The quantity selector refers to an image group, but its visible label should
+// follow the card used as the template for newly added copies.
+function sheetQuantityLabel(item) {
+  const index=item.copyTemplateIndex;
+  const template=Number.isInteger(index) && index>=0 && index<normalizeCopies(item.copies)
+    ? item.copyOverrides?.[index] : null;
+  const caption=template && Object.prototype.hasOwnProperty.call(template,'caption')
+    ? template.caption : item.caption;
+  return caption.trim() || 'Изображение без подписи';
+}
 function syncSheetQuantity() {
   const host = $('sheetQuantity');
   const select = $('sheetImageSelect');
@@ -1562,12 +1572,12 @@ function syncSheetQuantity() {
     select.replaceChildren(...state.items.map((item, index) => {
       const opt = document.createElement('option');
       opt.value = item.id;
-      opt.textContent = (index + 1) + '. ' + (item.caption.trim() || 'Изображение без подписи');
+      opt.textContent = (index + 1) + '. ' + sheetQuantityLabel(item);
       return opt;
     }));
   } else {
     state.items.forEach((item,index) => {
-      const text = (index + 1) + '. ' + (item.caption.trim() || 'Изображение без подписи');
+      const text = (index + 1) + '. ' + sheetQuantityLabel(item);
       if (select.options[index].textContent !== text) select.options[index].textContent = text;
     });
   }

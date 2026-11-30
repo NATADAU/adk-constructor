@@ -142,6 +142,41 @@ try {
     await page.locator('#sheetCopyInput').fill('2');
     assert.equal(await page.locator('#printRoot .sheet-card').count(),2);
   });
+  await test('Quantity selector shows the actual edited copy caption, without renaming the source',async()=>{
+    const result=await page.evaluate(()=>{
+      const item=state.items[0],saved={caption:item.caption,copies:item.copies,
+        overrides:item.copyOverrides,template:item.copyTemplateIndex};
+      try {
+        item.caption='';
+        item.copies=2;
+        item.copyOverrides={0:{caption:'ОВЕЧКА',crop:{zoom:1.5,x:0,y:0}}};
+        item.copyTemplateIndex=0;
+        syncSheetQuantity();
+        const edited=$('sheetImageSelect').selectedOptions[0].textContent;
+        const source=item.caption;
+        const displayed=slots()[0].caption;
+        delete item.copyTemplateIndex;
+        syncSheetQuantity();
+        const original=$('sheetImageSelect').selectedOptions[0].textContent;
+        item.copyTemplateIndex=0;
+        item.copyOverrides[0].caption='';
+        syncSheetQuantity();
+        const blank=$('sheetImageSelect').selectedOptions[0].textContent;
+        return {edited,source,displayed,original,blank};
+      } finally {
+        item.caption=saved.caption;item.copies=saved.copies;
+        item.copyOverrides=saved.overrides;
+        if (saved.template===undefined) delete item.copyTemplateIndex;
+        else item.copyTemplateIndex=saved.template;
+        syncSheetQuantity();renderOutput();
+      }
+    });
+    assert.match(result.edited,/ОВЕЧКА/);
+    assert.equal(result.source,'');
+    assert.equal(result.displayed,'ОВЕЧКА');
+    assert.match(result.original,/Изображение без подписи/);
+    assert.match(result.blank,/Изображение без подписи/);
+  });
   await page.locator('.mobile-nav [data-pane="images"]').click();
   await test('Image editor contains two clearly named actions, no copies stepper', async () => {
     const tile=page.locator('#gallery .tile').first();
