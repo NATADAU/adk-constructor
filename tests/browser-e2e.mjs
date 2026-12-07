@@ -1325,6 +1325,53 @@ try {
     assert.ok(result[1].font>=8.4,JSON.stringify(result));
     assert.ok(result[1].font>result[0].font,JSON.stringify(result));
   });
+  await test('Stress: 12 synthetic photographs, 120 cards, repeated edits and multipage PDF with cleanup',async()=>{
+    const stress=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    try {
+      await stress.goto(pathToFileURL(resolve('index.html')).href);
+      const result=await stress.evaluate(async()=>{
+        const begin=performance.now(), files=[];
+        for(let i=0;i<12;i++){
+          const c=document.createElement('canvas');c.width=1600;c.height=1200;
+          const ctx=c.getContext('2d');
+          ctx.fillStyle='hsl('+i*30+' 60% 50%)';ctx.fillRect(0,0,c.width,c.height);
+          ctx.fillStyle='#fff';ctx.font='100px Arial';ctx.fillText(String(i),50,180);
+          const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.85));
+          files.push(new File([blob],'synthetic-'+i+'.jpg',{type:'image/jpeg'}));
+          c.width=c.height=0;
+        }
+        const startUpload=performance.now();await addFiles(files);
+        const uploadMs=Math.round(performance.now()-startUpload);
+        const urls=state.items.map(item=>item.url);
+        const startEdit=performance.now();
+        for(const item of state.items){item.copies=10;item.caption='Карточка';}
+        renderGallery();renderOutput();
+        for(let i=0;i<20;i++){
+          const item=state.items[i%state.items.length];
+          item.crop={zoom:1.2,x:10+i,y:-5,bg:'#c0d0e0',trim:[.1,.1,.8,.8]};
+          renderGallery();renderOutput();
+        }
+        const editMs=Math.round(performance.now()-startEdit);
+        const count=slots().length,pages=splitPages(layoutPlan()).length;
+        const exportStart=performance.now();const pdf=await buildPdfFile();
+        const pdfMs=Math.round(performance.now()-exportStart);
+        const pdfHeader=await pdf.slice(0,5).text(),pdfBytes=pdf.size;
+        resetAll();
+        const live=[];
+        for(const url of urls){try{await fetch(url);live.push(url);}catch(_){}}
+        return {count,pages,uploadMs,editMs,pdfMs,pdfHeader,pdfBytes,totalMs:Math.round(performance.now()-begin),
+          remaining:state.items.length,cache:exportBitmapCache.size,live:live.length,
+          previewImages:$('preview').querySelectorAll('img').length,printImages:$('printRoot').querySelectorAll('img').length};
+      });
+      console.log('STRESS_METRICS '+JSON.stringify(result));
+      assert.equal(result.count,120);assert.ok(result.pages>1);
+      assert.equal(result.pdfHeader,'%PDF-');assert.ok(result.pdfBytes>1000);
+      assert.equal(result.remaining,0);assert.equal(result.live,0);
+      assert.equal(result.cache,0);assert.equal(result.previewImages,0);assert.equal(result.printImages,0);
+      // Generous CI guard against hangs, not a promise of speed on a real phone.
+      assert.ok(result.totalMs<60000,JSON.stringify(result));
+    } finally {await stress.close();}
+  });
   await page.close();
 } finally {
   await browser.close();
