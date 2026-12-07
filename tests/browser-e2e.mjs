@@ -198,7 +198,11 @@ try {
   await test('P2-3: crop editor receives focus, traps Tab, and accepts keyboard panning', async () => {
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'cropStage');
     await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'sourceTrim');
+    await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'cropApply');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'sourceTrim');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'cropStage');
     await page.locator('#cropZoom').evaluate(el => {
@@ -222,27 +226,28 @@ try {
     await page.locator('#cropZoom').evaluate(el => { el.value='0.3'; el.dispatchEvent(new Event('input',{bubbles:true})); });
     const changed=await page.evaluate(()=>({
       zoom:cropDraft.zoom,
-      transform:document.querySelector('#cropImage').style.transform,
+      width:parseFloat(document.querySelector('#cropImage').style.width),
       pan:cropPanBounds(300,300,200,200,cropDraft.zoom)
     }));
     assert.equal(changed.zoom,0.3);
-    assert.match(changed.transform,/scale\(0\.3\)/);
-    assert.deepEqual(changed.pan,{x:0,y:0});
+    assert.ok(changed.width>0 && changed.width<=30.01);
+    assert.deepEqual(changed.pan,{x:62,y:62});
     await page.locator('#cropApply').click();
     const after=await page.evaluate(()=>({
       w:layoutPlan().card.w,h:layoutPlan().card.h,
-      printTransform:document.querySelector('#printRoot .pic img').style.transform,
-      galleryTransform:document.querySelector('#gallery .tile-crop-viewport img').style.transform
+      printWidth:parseFloat(document.querySelector('#printRoot .pic img').style.width),
+      galleryWidth:parseFloat(document.querySelector('#gallery .tile-crop-viewport img').style.width)
     }));
     assert.deepEqual({w:after.w,h:after.h},before);
-    assert.match(after.printTransform,/scale\(0\.3\)/);
-    assert.match(after.galleryTransform,/scale\(0\.3\)/);
+    assert.ok(after.printWidth>0 && after.printWidth<=30.01);
+    assert.ok(Math.abs(after.printWidth-after.galleryWidth)<.01);
     await page.locator('.mobile-nav [data-pane="images"]').click();
     await page.locator('.crop-btn').click();
     await page.locator('#cropZoom').evaluate(el => { el.value='2'; el.dispatchEvent(new Event('input',{bubbles:true})); });
   });
   await test('Cropping supports zooming', async () => {
-    assert.match(await page.locator('#cropImage').getAttribute('style'),/scale\(2\)/);
+    assert.equal(await page.evaluate(()=>cropDraft.zoom),2);
+    assert.ok(await page.locator('#cropImage').evaluate(el=>parseFloat(el.style.width)>0));
   });
   await test('Simulated finger drag changes cropped image position', async () => {
     const rect=await page.locator('#cropStage').boundingBox();
@@ -252,8 +257,8 @@ try {
     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+24,y:y+18}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await cdp.detach();
-    const transform=await page.locator('#cropImage').evaluate(el=>el.style.transform);
-    assert.ok(!transform.includes('translate(0%, 0%)'),transform);
+    const position=await page.evaluate(()=>({x:cropDraft.x,y:cropDraft.y}));
+    assert.ok(position.x>0 && position.y>0,JSON.stringify(position));
   });
   await page.locator('#cropCaption').fill('Вторая подпись');
   await page.locator('#cropApply').click();
@@ -273,8 +278,8 @@ try {
   await test('Gallery thumbnail reflects applied crop', async () => {
     const galleryImage=page.locator('#gallery .tile-crop-viewport img').first();
     const printedImage=page.locator('#printRoot .pic img').first();
-    assert.equal(await galleryImage.evaluate(el=>el.style.transform),
-      await printedImage.evaluate(el=>el.style.transform));
+    assert.equal(await galleryImage.evaluate(el=>el.style.clipPath),await printedImage.evaluate(el=>el.style.clipPath));
+    assert.equal(await galleryImage.evaluate(el=>el.style.width),await printedImage.evaluate(el=>el.style.width));
     const ratio=await page.locator('#gallery .tile-crop-viewport').first().evaluate(el=>{
       const r=el.getBoundingClientRect(); return r.width/r.height;
     });
@@ -283,7 +288,7 @@ try {
   });
   await test('Updated caption survives cropping', async () => {
     assert.equal(await page.locator('#printRoot .cap').first().textContent(),'Вторая подпись');
-    assert.match(await page.locator('#printRoot .pic img').first().getAttribute('style'),/scale\(2\)/);
+    assert.equal(await page.evaluate(()=>state.items[0].crop.zoom),2);
   });
   await page.locator('.mobile-nav [data-pane="sheet"]').click();
   await test('Sheet selector targets only chosen image', async () => {
@@ -632,7 +637,7 @@ try {
         const ctx={
           measureText(text){return {width:text.length*5};},
           save(){},beginPath(){},rect(...args){captured.push(args);},clip(){},
-          fillText(){},restore(){},
+          fillText(){},fillRect(){},restore(){},
           set fillStyle(v){},set textAlign(v){},set textBaseline(v){},set font(v){}
         };
         drawExportCaption(ctx,item,plan,0,0,180);
@@ -659,13 +664,13 @@ try {
       const item=state.items[0], oldCrop=item.crop, oldW=item.w, oldH=item.h;
       const original={sizeMode:state.sizeMode,wCm:state.wCm,hCm:state.hCm};
       try {
-        item.w=1600;item.h=900;item.crop={zoom:1.6,x:0,y:30};
+        item.w=1600;item.h=900;item.crop={zoom:1.6,x:0,y:999};
         state.sizeMode='custom';state.wCm=10;state.hCm=5;
         renderOutput();
-        const before=document.querySelector('#printRoot .pic img').style.transform;
+        const before=boundedItemCrop(item,layoutPlan()).y;
         state.wCm=5;state.hCm=10;
         renderOutput();
-        const after=document.querySelector('#printRoot .pic img').style.transform;
+        const after=boundedItemCrop(item,layoutPlan()).y;
         return {before,after,savedY:item.crop.y};
       } finally {
         item.crop=oldCrop;item.w=oldW;item.h=oldH;
@@ -673,9 +678,10 @@ try {
         renderOutput();
       }
     });
-    assert.ok(result.before.includes('translate(0%, 30%)'),result.before);
-    assert.ok(result.after.includes('translate(0%, 0%)'),result.after);
-    assert.equal(result.savedY,30);
+    assert.ok(result.before>0 && result.before<999);
+    assert.ok(result.after>0 && result.after<999);
+    assert.notEqual(result.before,result.after);
+    assert.equal(result.savedY,999);
   });
   await test('P1-2f: large collections show a gentle warning', async () => {
     const result=await page.evaluate(() => {
