@@ -2152,8 +2152,10 @@ function cropBackground(crop) {
 function cropPanBounds(viewW, viewH, imageW, imageH, zoom) {
   if (!(viewW > 0 && viewH > 0 && imageW > 0 && imageH > 0 && zoom > 0)) return { x: 0, y: 0 };
   const fit = Math.min(viewW / imageW, viewH / imageH);
-  return { x: Math.abs(imageW * fit * zoom - viewW) / (2 * viewW) * 100,
-           y: Math.abs(imageH * fit * zoom - viewH) / (2 * viewH) * 100 };
+  // Allow free placement on both axes while keeping at least a small visible strip.
+  const limit = (image, view) => ( (image + view) / 2 - Math.min(image, view) * .1 ) / view * 100;
+  return { x: limit(imageW * fit * zoom, viewW),
+           y: limit(imageH * fit * zoom, viewH) };
 }
 // The saved crop remains unchanged. Its visible position is clamped separately
 // for each card size, so switching sizes never introduces an invalid offset.
