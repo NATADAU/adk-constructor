@@ -701,7 +701,7 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
   <header class="topbar">
     <div class="brand-block">
       <p class="brand">Библиотека АДК</p>
-      <h1>Конструктор карточек <small style="font-size:12px;color:#007886">Тест 05 · Стрелки обрезки</small></h1>
+      <h1>Конструктор карточек <small style="font-size:12px;color:#007886">Тест 06 · Миниатюры и подписи</small></h1>
     </div>
     <div class="top-actions">
       <button type="button" class="btn primary" id="pick">Добавить изображения</button>
@@ -1226,14 +1226,16 @@ function syncPane() {
   requestAnimationFrame(() => requestAnimationFrame(applyScale));
 }
 function applyModeDefaults(mode) {
+  const preserveLabels = state.items.length > 0 && state.items.some(item => item.caption.trim() || Object.values(item.copyOverrides || {}).some(o => typeof o.caption === 'string' && o.caption.trim()));
+  const previousLabels = state.showLabels;
   state.mode = mode;
   if (mode === 'pictures') {
     state.border = 'none';
-    state.showLabels = false;
+    state.showLabels = preserveLabels ? previousLabels : false;
     state.cutLines = true;
   } else {
     state.border = 'normal';
-    state.showLabels = true;
+    state.showLabels = preserveLabels ? previousLabels : true;
     state.cutLines = false;
   }
   if (mode === 'matching') {
@@ -1682,11 +1684,17 @@ function renderGallery() {
   state.items.forEach(item => gallery.append(tileElement(item)));
   syncPrimaryActions();
 }
+function galleryTemplate(item) {
+  const i=item.copyTemplateIndex;
+  return Number.isInteger(i) && i>=0 && i<normalizeCopies(item.copies) && item.copyOverrides?.[i]
+    ? {...item,...item.copyOverrides[i]} : item;
+}
 // Update existing thumbnails in place so typing in a caption never loses focus.
 function syncGalleryCropPreviews(plan) {
   document.querySelectorAll('#gallery .tile').forEach(tile => {
-    const item = findItem(tile.dataset.id);
-    if (!item || item.compositeParts) return;
+    const source = findItem(tile.dataset.id);
+    if (!source || source.compositeParts) return;
+    const item = galleryTemplate(source);
     const viewport = cropViewport(plan,captionShown(item));
     const frame = tile.querySelector('.tile-crop-viewport');
     const img = frame && frame.querySelector('img');
@@ -1706,10 +1714,11 @@ function tileElement(item) {
   // Show the applied crop in the gallery too, using the same image viewport
   // and transform as on the printed card. The source file stays unchanged.
   const plan = layoutPlan();
-  const viewport = cropViewport(plan, captionShown(item));
+  const displayItem = galleryTemplate(item);
+  const viewport = cropViewport(plan, captionShown(displayItem));
   const cropPreview = document.createElement('div');
   cropPreview.className = 'tile-crop-viewport';
-  cropPreview.style.backgroundColor = cropBackground(item.crop);
+  cropPreview.style.backgroundColor = cropBackground(displayItem.crop);
   cropPreview.style.setProperty('--crop-ratio', String(viewport.w / viewport.h));
   if (item.compositeParts) {
     cropPreview.append(makeCompositeParts(item.compositeParts));
@@ -1718,8 +1727,8 @@ function tileElement(item) {
     img.alt = '';
     img.draggable = false;
     img.src = item.url;
-    const effectiveCrop = boundedItemCrop(item, plan);
-    paintItemImage(img,item,plan,effectiveCrop);
+    const effectiveCrop = boundedItemCrop(displayItem, plan);
+    paintItemImage(img,displayItem,plan,effectiveCrop);
     cropPreview.append(img);
   }
   frame.append(cropPreview);
