@@ -289,16 +289,40 @@ try {
     assert.deepEqual(r, [], 'Remaining DOM data: '+JSON.stringify(r));
   });
   await test('D4. JavaScript heap snapshot after reset and garbage collection does not contain the caption text', async () => {
-    // The marker is rebuilt in the page, so the evaluated source text itself does not contain it.
-    await main.eval(`(async()=>{await addFiles([await canvasFile(400,400,'#019bab','h.png','image/png')]);
-      const name=['HEAP','MARK','ER','4f2c'].join('-');state.items[0].caption=name;renderGallery();renderOutput();await buildPdfFile();})()`);
-    await main.eval(`document.getElementById('reset').click()`);
-    await main.send('HeapProfiler.enable'); await main.send('HeapProfiler.collectGarbage'); await main.send('HeapProfiler.collectGarbage');
-    let snap = ''; const h = m => { if (m.sessionId === main.sessionId && m.method === 'HeapProfiler.addHeapSnapshotChunk') snap += m.params.chunk; };
-    handlers.push(h);
-    await main.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
-    assert.ok(snap.length > 100000, 'snapshot too small');
-    assert.ok(!snap.includes('HEAP-MARK-ER-4f2c'), 'caption string still present in JS heap');
+    // Use a fresh page and an unpredictable marker supplied as numeric codes;
+    // the literal string never appears in the evaluated source or CDP commands.
+    const heapPage=await newPage();
+    try {
+      await heapPage.open();await heapPage.eval(pageHelpers);
+      const marker='HEAP-'+crypto.randomUUID();
+      const codes=Array.from(marker,c=>c.charCodeAt(0));
+      await heapPage.eval(`(async()=>{await addFiles([await canvasFile(400,400,'#019bab','h.png','image/png')]);
+        state.items[0].caption=String.fromCharCode(...${JSON.stringify(codes)});
+        renderGallery();renderOutput();await buildPdfFile();})()`);
+      await heapPage.eval("document.getElementById('reset').click()");
+      await heapPage.eval("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+      await heapPage.send('HeapProfiler.enable');
+      await heapPage.send('HeapProfiler.collectGarbage');await heapPage.send('HeapProfiler.collectGarbage');
+      let snap='';const h=m=>{if(m.sessionId===heapPage.sessionId&&m.method==='HeapProfiler.addHeapSnapshotChunk')snap+=m.params.chunk;};
+      handlers.push(h);
+      try {await heapPage.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});}
+      finally {handlers.splice(handlers.indexOf(h),1);}
+      assert.ok(snap.length>100000,'snapshot too small');
+      if(snap.includes(marker)){
+        const parsed=JSON.parse(snap),strings=parsed.strings;
+        const fields=parsed.snapshot.meta.node_fields,edgeFields=parsed.snapshot.meta.edge_fields;
+        const nodes=parsed.nodes,edges=parsed.edges,stride=fields.length,es=edgeFields.length;
+        const nameIndex=fields.indexOf('name'),countIndex=fields.indexOf('edge_count'),toIndex=edgeFields.indexOf('to_node');
+        const targets=new Set();
+        for(let i=0;i<nodes.length;i+=stride)if(strings[nodes[i+nameIndex]]?.includes(marker))targets.add(i);
+        const incoming=[];let k=0;
+        for(let i=0;i<nodes.length;i+=stride){
+          for(let j=0;j<nodes[i+countIndex];j++,k+=es)if(targets.has(edges[k+toIndex]))incoming.push({from:strings[nodes[i+nameIndex]]?.slice(0,100),edge:strings[edges[k+1]]?.slice(0,100)});
+        }
+        console.error('HEAP_RETAINERS '+JSON.stringify(incoming.slice(0,25)));
+      }
+      assert.ok(!snap.includes(marker),'caption string still present in JS heap');
+    } finally {await heapPage.close();}
   });
 
   // =========================================================
