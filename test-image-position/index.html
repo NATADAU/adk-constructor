@@ -701,7 +701,7 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
   <header class="topbar">
     <div class="brand-block">
       <p class="brand">Библиотека АДК</p>
-      <h1>Конструктор карточек <small style="font-size:12px;color:#007886">Тест 06 · Миниатюры и подписи</small></h1>
+      <h1>Конструктор карточек <small style="font-size:12px;color:#007886">Тест 07 · Фон и подписи</small></h1>
     </div>
     <div class="top-actions">
       <button type="button" class="btn primary" id="pick">Добавить изображения</button>
@@ -2704,6 +2704,11 @@ function drawExportCaption(ctx, item, plan, x, y, dpi) {
     wrapExportCaption(ctx, item.caption, width, maxLines);
   const startX = exportPixels(x + plan.card.w / 2, dpi);
   const capTop = exportPixels(y + plan.card.h - bw - capH, dpi);
+  // Match the white caption strip in the HTML preview, regardless of image background.
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(exportPixels(x+bw,dpi),capTop,exportPixels(plan.card.w-2*bw,dpi),exportPixels(capH,dpi));
+  ctx.restore();
   const bottomY = exportPixels(y + plan.card.h - bw - metrics.bottom, dpi);
   ctx.save();
   ctx.beginPath();
