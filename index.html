@@ -492,6 +492,9 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
 }
 .sheet-view .sheet-card.ghost-edge { outline: 1px dashed #B9CDD1; outline-offset: -1px; }
 #preview .sheet-card { cursor: pointer; }
+#preview .sheet-card[data-source-id] .pic:has(> img) { cursor: grab; touch-action: none; user-select: none; }
+#preview .sheet-card[data-source-id] .pic.dragging { cursor: grabbing; }
+#preview .pic > img { -webkit-user-drag: none; }
 #preview .sheet-card:focus-visible { outline: 3px solid #005e6d; outline-offset: -3px; }
 #preview .sheet-card:hover { box-shadow: inset 0 0 0 2px #007c8b; }
 @media print { #preview .sheet-card { cursor: auto; } }
@@ -663,6 +666,25 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
 .crop-controls input[type="range"]::-moz-range-track { height: 10px; background: #a4dfe5; border: 2px solid #007f8e; border-radius: 999px; }
 .crop-controls input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 4px solid #fff; border-radius: 50%; background: #006b78; box-shadow: 0 0 0 2px #006b78; }
 #cropZoomValue { min-width: 58px; text-align: right; color: #006b78; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#sourceTrim { min-height:40px; padding:8px 12px; border:1px solid #abc; border-radius:8px; background:white; }
+#trimPanel[hidden] { display:none; }
+#trimStage { position:relative; margin:12px auto; touch-action:none; user-select:none; overflow:hidden; background:#fff; }
+#trimImage { display:block; width:100%; height:100%; pointer-events:none; }
+#trimFrame { position:absolute; box-sizing:border-box; border:2px solid #019BAB; box-shadow:0 0 0 1000px #0007; cursor:move; touch-action:none; }
+#trimFrame i { position:absolute; box-sizing:border-box; width:18px; height:18px; display:block; background:transparent; border:0; }
+#trimFrame [data-h=n] {left:50%;top:0;transform:translateX(-50%);cursor:ns-resize} #trimFrame [data-h=s] {left:50%;bottom:0;transform:translateX(-50%);cursor:ns-resize}
+#trimFrame [data-h=w] {left:0;top:50%;transform:translateY(-50%);cursor:ew-resize} #trimFrame [data-h=e] {right:0;top:50%;transform:translateY(-50%);cursor:ew-resize}
+#trimFrame [data-h=nw] {left:0;top:0;cursor:nwse-resize} #trimFrame [data-h=ne] {right:0;top:0;cursor:nesw-resize}
+#trimFrame [data-h=sw] {left:0;bottom:0;cursor:nesw-resize} #trimFrame [data-h=se] {right:0;bottom:0;cursor:nwse-resize}
+#trimFrame i { z-index:1; }
+#trimFrame [data-h=n], #trimFrame [data-h=s] { left:18px; right:18px; width:auto; height:10px; transform:none; }
+#trimFrame [data-h=w], #trimFrame [data-h=e] { top:18px; bottom:18px; height:auto; width:10px; transform:none; }
+#trimFrame [data-h=nw], #trimFrame [data-h=ne], #trimFrame [data-h=sw], #trimFrame [data-h=se] { z-index:2; }
+.crop-stage[hidden] { display:none; }
+.crop-stage.picking { cursor: crosshair; }
+#cropPipette[aria-pressed="true"] { background:#019BAB; color:white; }
+#cropFill { width:48px; height:40px; cursor:pointer; }
+#cropPipette { min-height:40px; border:1px solid #abc; border-radius:8px; padding:6px 12px; }
 .crop-stage.dragging { cursor: grabbing; outline-color: #e5004f; }
 .crop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .crop-actions button { min-height: 44px; padding: 9px 14px; border-radius: 9px; border: 1px solid #abc; background: #fff; }
@@ -838,7 +860,7 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
         </div>
         <p class="sheet-quantity-status" id="sheetQuantityStatus" role="status" aria-live="polite"></p>
       </div>
-      <p class="sheet-edit-hint" id="sheetEditHint" hidden>Нажмите на нужную карточку на листе, чтобы изменить только её размер, положение или подпись.</p>
+      <p class="sheet-edit-hint" id="sheetEditHint" hidden>Перетащите изображение внутри карточки или нажмите на карточку, чтобы изменить размер и подпись.</p>
       <p class="caption-warning" id="previewCaptionWarning" role="alert" hidden></p>
       <div class="preview-toolbar">
         <div class="print-actions">
@@ -883,9 +905,12 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
 <div class="crop-dialog" id="cropDialog" hidden role="dialog" aria-modal="true" aria-labelledby="cropTitle">
  <div class="crop-box">
   <h2 id="cropTitle">Размер и положение изображения</h2>
-  <div id="cropStage" class="crop-stage" tabindex="0" role="group" aria-label="Область кадрирования. Стрелки двигают изображение, плюс и минус меняют масштаб."><img id="cropImage" alt="Изображение для кадрирования"></div>
+  <div class="crop-controls"><button type="button" id="sourceTrim">Обрезать изображение</button></div>
+   <div id="trimPanel" hidden><p>Перемещайте рамку или тяните за её стороны и углы.</p><div id="trimStage"><img id="trimImage" alt="Исходное изображение"><div id="trimFrame"><i data-h="nw" aria-hidden="true"></i><i data-h="ne" aria-hidden="true"></i><i data-h="sw" aria-hidden="true"></i><i data-h="se" aria-hidden="true"></i><i data-h="n" aria-hidden="true"></i><i data-h="s" aria-hidden="true"></i><i data-h="w" aria-hidden="true"></i><i data-h="e" aria-hidden="true"></i></div></div><div class="crop-actions"><button type="button" id="trimFull">Всё изображение</button><button type="button" id="trimCancel">Отмена</button><button type="button" id="trimApply">Готово</button></div></div>
+   <div id="cropStage" class="crop-stage" tabindex="0" role="group" aria-label="Область кадрирования. Стрелки двигают изображение, плюс и минус меняют масштаб."><img id="cropImage" alt="Изображение для кадрирования"></div>
   <label class="crop-controls">Масштаб <input id="cropZoom" type="range" min="0.3" max="3" step="0.05" value="1"><span id="cropZoomValue">100%</span></label>
-  <label class="tile-label">Подпись на карточке<input id="cropCaption" class="control" type="text" maxlength="80" autocomplete="off" placeholder="Введите подпись"></label>
+  <div class="crop-controls"><label for="cropFill">Цвет фона</label><input type="color" id="cropFill" value="#ffffff" aria-label="Цвет фона карточки"><button type="button" id="cropPipette" aria-pressed="false">Пипетка</button><span id="cropPickHint" role="status"></span></div>
+   <label class="tile-label">Подпись на карточке<input id="cropCaption" class="control" type="text" maxlength="80" autocomplete="off" placeholder="Введите подпись"></label>
   <p class="caption-warning" id="cropCaptionWarning" hidden>Подпись не помещается полностью — сократите текст или увеличьте карточку.</p>
   <p style="margin:0;font-size:13px">Уменьшайте изображение до 30% или увеличивайте до 300%. При уменьшении вокруг картинки остаётся свободное место. Исходный файл не изменится.</p>
   <div class="crop-actions"><button type="button" id="cropReset">Сбросить</button><button type="button" id="cropCancel">Отмена</button><button type="button" id="cropApply" class="crop-apply">Применить</button></div>
@@ -1129,7 +1154,7 @@ function updateSourceCaption(item, text) {
 }
 function structureKey(plan) {
   const ids = state.items.map(item => item.id + 'x' + normalizeCopies(item.copies) +
-    (item.crop ? ':crop' + [item.crop.zoom, item.crop.x, item.crop.y].join(',') : '') +
+    (item.crop ? ':crop' + [item.crop.zoom, item.crop.x, item.crop.y, cropBackground(item.crop), ...sourceRect(item.crop)].join(',') : '') +
     ':copies' + JSON.stringify(item.copyOverrides || {}) +
     ':parts' + JSON.stringify(item.compositeParts || [])).join(',');
   // Caption text is part of the rendered card and accessibility label.
@@ -1204,14 +1229,16 @@ function syncPane() {
   requestAnimationFrame(() => requestAnimationFrame(applyScale));
 }
 function applyModeDefaults(mode) {
+  const preserveLabels = state.items.length > 0 && state.items.some(item => item.caption.trim() || Object.values(item.copyOverrides || {}).some(o => typeof o.caption === 'string' && o.caption.trim()));
+  const previousLabels = state.showLabels;
   state.mode = mode;
   if (mode === 'pictures') {
     state.border = 'none';
-    state.showLabels = false;
+    state.showLabels = preserveLabels ? previousLabels : false;
     state.cutLines = true;
   } else {
     state.border = 'normal';
-    state.showLabels = true;
+    state.showLabels = preserveLabels ? previousLabels : true;
     state.cutLines = false;
   }
   if (mode === 'matching') {
@@ -1225,6 +1252,7 @@ function applyModeDefaults(mode) {
 function buildCard(item, plan, x, y) {
   const card = document.createElement('article');
   card.className = 'sheet-card';
+  card.style.backgroundColor = cropBackground(item.crop);
   card.style.left = x + 'mm';
   card.style.top = y + 'mm';
   card.style.width = plan.card.w + 'mm';
@@ -1250,7 +1278,7 @@ function buildCard(item, plan, x, y) {
     img.src = item.url;
     pic.append(img);
     const effectiveCrop = boundedItemCrop(item, plan);
-    if (effectiveCrop) { img.style.transform = 'translate(' + effectiveCrop.x + '%, ' + effectiveCrop.y + '%) scale(' + effectiveCrop.zoom + ')'; }
+    paintItemImage(img,item,plan,effectiveCrop);
   }
   card.append(pic);
   if (captionShown(item)) {
@@ -1659,20 +1687,25 @@ function renderGallery() {
   state.items.forEach(item => gallery.append(tileElement(item)));
   syncPrimaryActions();
 }
+function galleryTemplate(item) {
+  const i=item.copyTemplateIndex;
+  return Number.isInteger(i) && i>=0 && i<normalizeCopies(item.copies) && item.copyOverrides?.[i]
+    ? {...item,...item.copyOverrides[i]} : item;
+}
 // Update existing thumbnails in place so typing in a caption never loses focus.
 function syncGalleryCropPreviews(plan) {
   document.querySelectorAll('#gallery .tile').forEach(tile => {
-    const item = findItem(tile.dataset.id);
-    if (!item || item.compositeParts) return;
+    const source = findItem(tile.dataset.id);
+    if (!source || source.compositeParts) return;
+    const item = galleryTemplate(source);
     const viewport = cropViewport(plan,captionShown(item));
     const frame = tile.querySelector('.tile-crop-viewport');
     const img = frame && frame.querySelector('img');
     if (!frame || !img) return;
     frame.style.setProperty('--crop-ratio',String(viewport.w/viewport.h));
+    frame.style.backgroundColor = cropBackground(item.crop);
     const crop = boundedItemCrop(item,plan);
-    img.style.transform = crop
-      ? 'translate(' + crop.x + '%, ' + crop.y + '%) scale(' + crop.zoom + ')'
-      : '';
+    paintItemImage(img,item,plan,crop);
   });
 }
 function tileElement(item) {
@@ -1684,9 +1717,11 @@ function tileElement(item) {
   // Show the applied crop in the gallery too, using the same image viewport
   // and transform as on the printed card. The source file stays unchanged.
   const plan = layoutPlan();
-  const viewport = cropViewport(plan, captionShown(item));
+  const displayItem = galleryTemplate(item);
+  const viewport = cropViewport(plan, captionShown(displayItem));
   const cropPreview = document.createElement('div');
   cropPreview.className = 'tile-crop-viewport';
+  cropPreview.style.backgroundColor = cropBackground(displayItem.crop);
   cropPreview.style.setProperty('--crop-ratio', String(viewport.w / viewport.h));
   if (item.compositeParts) {
     cropPreview.append(makeCompositeParts(item.compositeParts));
@@ -1695,8 +1730,8 @@ function tileElement(item) {
     img.alt = '';
     img.draggable = false;
     img.src = item.url;
-    const effectiveCrop = boundedItemCrop(item, plan);
-    if (effectiveCrop) img.style.transform = 'translate(' + effectiveCrop.x + '%, ' + effectiveCrop.y + '%) scale(' + effectiveCrop.zoom + ')';
+    const effectiveCrop = boundedItemCrop(displayItem, plan);
+    paintItemImage(img,displayItem,plan,effectiveCrop);
     cropPreview.append(img);
   }
   frame.append(cropPreview);
@@ -2135,11 +2170,34 @@ function updateCaptionWarnings(plan) {
     $('cropCaptionWarning').hidden = !captionOverflows(draft,plan,true);
   }
 }
+function sourceRect(crop) {
+  const t=crop?.trim;
+  if(!Array.isArray(t)||t.length!==4||!t.every(Number.isFinite)||t[0]<0||t[1]<0||t[2]<=0||t[3]<=0||t[0]+t[2]>1.000001||t[1]+t[3]>1.000001)return [0,0,1,1];
+  return t;
+}
+// Use percentages relative to the viewport, so the same geometry works at every preview zoom.
+function paintCropImage(img,crop,viewW,viewH,imageW,imgH) {
+  const t=sourceRect(crop);
+  if(!(viewW>0&&viewH>0&&imageW>0&&imgH>0))return;
+  const z=crop?.zoom||1, f=Math.min(viewW/(imageW*t[2]),viewH/(imgH*t[3]))*z;
+  const w=imageW*f/viewW*100,h=imgH*f/viewH*100;
+  Object.assign(img.style,{inset:'auto',left:(50+(crop?.x||0)-w*(t[0]+t[2]/2))+'%',top:(50+(crop?.y||0)-h*(t[1]+t[3]/2))+'%',width:w+'%',height:h+'%',objectFit:'fill',transform:'none',clipPath:'inset('+t[1]*100+'% '+Math.max(0,1-t[0]-t[2])*100+'% '+Math.max(0,1-t[1]-t[3])*100+'% '+t[0]*100+'%)'});
+}
+function paintItemImage(img,item,plan,crop) {
+  const v=cropViewport(plan,captionShown(item));
+  const paint=()=>paintCropImage(img,crop,v.w,v.h,img.naturalWidth||item.w,img.naturalHeight||item.h);
+  paint(); if(!img.complete)img.addEventListener('load',paint,{once:true});
+}
+function cropBackground(crop) {
+  return /^#[0-9a-f]{6}$/i.test(crop?.bg || '') ? crop.bg : '#ffffff';
+}
 function cropPanBounds(viewW, viewH, imageW, imageH, zoom) {
   if (!(viewW > 0 && viewH > 0 && imageW > 0 && imageH > 0 && zoom > 0)) return { x: 0, y: 0 };
   const fit = Math.min(viewW / imageW, viewH / imageH);
-  return { x: Math.max(0, (imageW * fit * zoom - viewW) / (2 * viewW) * 100),
-           y: Math.max(0, (imageH * fit * zoom - viewH) / (2 * viewH) * 100) };
+  // Allow free placement on both axes while keeping at least a small visible strip.
+  const limit = (image, view) => ( (image + view) / 2 - Math.min(image, view) * .1 ) / view * 100;
+  return { x: limit(imageW * fit * zoom, viewW),
+           y: limit(imageH * fit * zoom, viewH) };
 }
 // The saved crop remains unchanged. Its visible position is clamped separately
 // for each card size, so switching sizes never introduces an invalid offset.
@@ -2147,15 +2205,17 @@ function boundedItemCrop(item, plan, imageW = item.w, imageH = item.h) {
   if (!item.crop) return null;
   const zoom = Number.isFinite(item.crop.zoom) && item.crop.zoom > 0 ? item.crop.zoom : 1;
   const v = cropViewport(plan, captionShown(item));
-  const bounds = cropPanBounds(v.w, v.h, imageW, imageH, zoom);
+  const t=sourceRect(item.crop);
+  const bounds = cropPanBounds(v.w, v.h, imageW*t[2], imageH*t[3], zoom);
   const clamp = (value, max) => Math.max(-max, Math.min(max, Number.isFinite(value) ? value : 0));
   // Legacy items without dimensions can still be displayed until decoded.
-  if (!(imageW > 0 && imageH > 0)) return {zoom, x:item.crop.x || 0, y:item.crop.y || 0};
-  return {zoom, x:clamp(item.crop.x, bounds.x), y:clamp(item.crop.y, bounds.y)};
+  if (!(imageW > 0 && imageH > 0)) return {zoom, x:item.crop.x || 0, y:item.crop.y || 0, bg:cropBackground(item.crop),trim:sourceRect(item.crop)};
+  return {zoom, x:clamp(item.crop.x, bounds.x), y:clamp(item.crop.y, bounds.y), bg:cropBackground(item.crop),trim:sourceRect(item.crop)};
 }
 function clampCrop() {
   const stage = $('cropStage'), img = $('cropImage');
-  const bounds = cropPanBounds(stage.clientWidth, stage.clientHeight, img.naturalWidth, img.naturalHeight, cropDraft.zoom);
+  const t=sourceRect(cropDraft);
+  const bounds = cropPanBounds(stage.clientWidth, stage.clientHeight, img.naturalWidth*t[2], img.naturalHeight*t[3], cropDraft.zoom);
   cropDraft.x = Math.max(-bounds.x, Math.min(bounds.x, cropDraft.x));
   cropDraft.y = Math.max(-bounds.y, Math.min(bounds.y, cropDraft.y));
 }
@@ -2171,7 +2231,10 @@ function sizeCropStage() {
 }
 function drawCrop() {
   clampCrop();
-  $('cropImage').style.transform = 'translate(' + cropDraft.x + '%, ' + cropDraft.y + '%) scale(' + cropDraft.zoom + ')';
+  $('cropStage').style.backgroundColor = cropBackground(cropDraft);
+  $('cropFill').value = cropBackground(cropDraft);
+  const img=$('cropImage'),stage=$('cropStage');
+  paintCropImage(img,cropDraft,stage.clientWidth,stage.clientHeight,img.naturalWidth,img.naturalHeight);
   $('cropZoom').value = String(cropDraft.zoom);
   $('cropZoomValue').textContent = Math.round(cropDraft.zoom * 100) + '%';
 }
@@ -2199,6 +2262,8 @@ function openCrop(item, copyIndex = null) {
   else $('cropImage').onload = () => { if (cropItem === item) drawCrop(); };
 }
 function closeCrop() {
+  closeSourceTrim();
+  setCropPicking(false);
   $('cropDialog').hidden = true;
   $('cropImage').onload = null;
   document.body.style.overflow = '';
@@ -2213,7 +2278,7 @@ function closeCrop() {
 }
 $('cropCancel').addEventListener('click', closeCrop);
 $('cropDialog').addEventListener('click', e => { if (e.target === $('cropDialog')) closeCrop(); });
-$('cropReset').addEventListener('click', () => { cropDraft = { zoom: 1, x: 0, y: 0 }; drawCrop(); });
+$('cropReset').addEventListener('click', () => { cropDraft = { zoom: 1, x: 0, y: 0, bg:cropBackground(cropDraft),trim:sourceRect(cropDraft) }; drawCrop(); });
 $('cropApply').addEventListener('click', () => {
   if (cropItem) {
     if (editingCopy) {
@@ -2250,6 +2315,78 @@ window.addEventListener('resize', () => { if (!$('cropDialog').hidden) { sizeCro
 // Touch has a dedicated non-passive handler: iOS can cancel pointer drags while scrolling.
 let cropDrag = null;
 const cropStage = $('cropStage');
+let trimDraft=[0,0,1,1], trimDrag=null;
+function drawTrimFrame(){
+  const [x,y,w,h]=trimDraft;
+  Object.assign($('trimFrame').style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+}
+function closeSourceTrim(){
+  $('trimPanel').hidden=true; $('cropStage').hidden=false; trimDrag=null;
+}
+$('sourceTrim').addEventListener('click',()=>{
+  const img=$('cropImage'); if(!img.naturalWidth)return;
+  setCropPicking(false);
+  trimDraft=[...sourceRect(cropDraft)];
+  const f=Math.min(380/img.naturalWidth,Math.max(120,window.innerHeight*.4)/img.naturalHeight,(document.documentElement.clientWidth-72)/img.naturalWidth);
+  $('trimStage').style.width=img.naturalWidth*f+'px'; $('trimStage').style.height=img.naturalHeight*f+'px';
+  $('trimImage').src=img.src; $('trimPanel').hidden=false; $('cropStage').hidden=true; drawTrimFrame();
+});
+$('trimFull').addEventListener('click',()=>{trimDraft=[0,0,1,1];drawTrimFrame()});
+$('trimCancel').addEventListener('click',closeSourceTrim);
+$('trimApply').addEventListener('click',()=>{cropDraft.trim=[...trimDraft];cropDraft.x=0;cropDraft.y=0;cropDraft.zoom=1;closeSourceTrim();drawCrop()});
+$('trimFrame').addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary)return;
+  const r=$('trimStage').getBoundingClientRect();
+  trimDrag={id:e.pointerId,x:e.clientX,y:e.clientY,r,t:[...trimDraft],h:e.target.dataset.h||''};
+  $('trimFrame').setPointerCapture(e.pointerId);e.preventDefault();
+});
+$('trimFrame').addEventListener('pointermove',e=>{
+  const d=trimDrag;if(!d||d.id!==e.pointerId)return;
+  const dx=(e.clientX-d.x)/d.r.width,dy=(e.clientY-d.y)/d.r.height;
+  let [x,y,w,h]=d.t;const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  if(!d.h){x=clamp(x+dx,0,1-w);y=clamp(y+dy,0,1-h)}
+  else {
+    let right=x+w,bottom=y+h;
+    if(d.h.includes('w'))x=clamp(x+dx,0,right-.02);else if(d.h.includes('e'))right=clamp(right+dx,x+.02,1);
+    if(d.h.includes('n'))y=clamp(y+dy,0,bottom-.02);else if(d.h.includes('s'))bottom=clamp(bottom+dy,y+.02,1);
+    w=right-x;h=bottom-y;
+  }
+  trimDraft=[x,y,w,h];drawTrimFrame();
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])$('trimFrame').addEventListener(name,()=>{trimDrag=null});
+let cropPicking = false;
+function setCropPicking(active) {
+  cropPicking = active;
+  $('cropPipette').setAttribute('aria-pressed',String(active));
+  cropStage.classList.toggle('picking',active);
+  $('cropPickHint').textContent = active ? 'Нажмите на нужный цвет изображения' : '';
+}
+$('cropPipette').addEventListener('click',()=>setCropPicking(!cropPicking));
+$('cropFill').addEventListener('input',e=>{
+  cropDraft.bg=e.target.value;
+  setCropPicking(false);
+  drawCrop();
+});
+function sampleCropColor(clientX,clientY) {
+  const img=$('cropImage'), rect=cropStage.getBoundingClientRect();
+  if (!img.naturalWidth || !rect.width || !rect.height) return;
+  const t=sourceRect(cropDraft);
+  const fit=Math.min(rect.width/(img.naturalWidth*t[2]),rect.height/(img.naturalHeight*t[3]))*cropDraft.zoom;
+  const w=img.naturalWidth*fit,h=img.naturalHeight*fit;
+  const x=(clientX-rect.left-rect.width/2-cropDraft.x*rect.width/100)/fit+img.naturalWidth*(t[0]+t[2]/2);
+  const y=(clientY-rect.top-rect.height/2-cropDraft.y*rect.height/100)/fit+img.naturalHeight*(t[1]+t[3]/2);
+  if(x<t[0]*img.naturalWidth||y<t[1]*img.naturalHeight||x>=(t[0]+t[2])*img.naturalWidth||y>=(t[1]+t[3])*img.naturalHeight) {
+    $('cropPickHint').textContent='Выберите цвет внутри изображения';return;
+  }
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  ctx.drawImage(img,Math.floor(x),Math.floor(y),1,1,0,0,1,1);
+  const rgba=ctx.getImageData(0,0,1,1).data;
+  if(!rgba[3]){$('cropPickHint').textContent='Выберите непрозрачный участок';return;}
+  cropDraft.bg='#'+Array.from(rgba.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('');
+  setCropPicking(false);drawCrop();
+}
 cropStage.addEventListener('keydown', event => {
   if (event.key === '+' || event.key === '=') cropDraft.zoom = Math.min(3,cropDraft.zoom+.05);
   else if (event.key === '-') cropDraft.zoom = Math.max(.3,cropDraft.zoom-.05);
@@ -2281,6 +2418,7 @@ function endCropDrag() {
 cropStage.addEventListener('touchstart', e => {
   if (e.touches.length !== 1) { endCropDrag(); return; }
   const t = e.touches[0];
+  if (cropPicking) { e.preventDefault(); sampleCropColor(t.clientX,t.clientY); return; }
   beginCropDrag(t.clientX, t.clientY, 'touch', t.identifier);
   e.preventDefault();
 }, { passive: false });
@@ -2298,7 +2436,9 @@ cropStage.addEventListener('touchend', e => {
 cropStage.addEventListener('touchcancel', endCropDrag, { passive: false });
 cropStage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch') return;
+  if (e.button !== 0) return;
   e.preventDefault();
+  if (cropPicking) { sampleCropColor(e.clientX,e.clientY); return; }
   beginCropDrag(e.clientX, e.clientY, 'pointer', e.pointerId);
   cropStage.setPointerCapture(e.pointerId);
 });
@@ -2567,6 +2707,11 @@ function drawExportCaption(ctx, item, plan, x, y, dpi) {
     wrapExportCaption(ctx, item.caption, width, maxLines);
   const startX = exportPixels(x + plan.card.w / 2, dpi);
   const capTop = exportPixels(y + plan.card.h - bw - capH, dpi);
+  // Match the white caption strip in the HTML preview, regardless of image background.
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(exportPixels(x+bw,dpi),capTop,exportPixels(plan.card.w-2*bw,dpi),exportPixels(capH,dpi));
+  ctx.restore();
   const bottomY = exportPixels(y + plan.card.h - bw - metrics.bottom, dpi);
   ctx.save();
   ctx.beginPath();
@@ -2668,11 +2813,12 @@ function drawExportCrop(ctx, item, plan, x, y, image, dpi) {
   const zoom = crop ? crop.zoom : 1;
   const dx = crop ? crop.x : 0;
   const dy = crop ? crop.y : 0;
-  const fit = Math.min(w / imageW, h / imageH);
-  const iw = imageW * fit * zoom, ih = imageH * fit * zoom;
+  const t=sourceRect(crop);
+  const fit = Math.min(w / (imageW*t[2]), h / (imageH*t[3]));
+  const iw = imageW*t[2] * fit * zoom, ih = imageH*t[3] * fit * zoom;
   ctx.save();
   ctx.beginPath(); ctx.rect(sx,sy,w,h); ctx.clip();
-  ctx.drawImage(image, sx+(w-iw)/2+dx/100*w, sy+(h-ih)/2+dy/100*h, iw, ih);
+  ctx.drawImage(image, imageW*t[0],imageH*t[1],imageW*t[2],imageH*t[3],sx+(w-iw)/2+dx/100*w, sy+(h-ih)/2+dy/100*h, iw, ih);
   ctx.restore();
 }
 function drawExportBorder(ctx, plan, x, y, dpi) {
@@ -2708,6 +2854,8 @@ function renderExportPage(items, plan, images, dpi=EXPORT_DPI) {
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   items.forEach((item,index)=>{
     const {x,y}=cardPosition(item,index,items,plan);
+    ctx.fillStyle=cropBackground(item.crop);
+    ctx.fillRect(exportPixels(x,dpi),exportPixels(y,dpi),exportPixels(plan.card.w,dpi),exportPixels(plan.card.h,dpi));
     if (item.compositeParts) drawExportComposite(ctx,item,plan,x,y,images,dpi);
     else drawExportCrop(ctx,item,plan,x,y,images.get(item.url),dpi);
     drawExportCaption(ctx,item,plan,x,y,dpi);
@@ -3187,7 +3335,70 @@ function editPreviewCard(target) {
   syncSheetQuantity();
   openCrop(source,index);
 }
-$('preview').addEventListener('click', event => editPreviewCard(event.target));
+let sheetImageDrag = null;
+let suppressSheetClick = false;
+const sheetPreview = $('preview');
+sheetPreview.addEventListener('pointerdown', event => {
+  suppressSheetClick = false;
+  if (!event.isPrimary || event.button !== 0 || state.mode === 'matching') return;
+  const pic = event.target.closest('.pic');
+  const card = pic?.closest('.sheet-card[data-source-id]');
+  const img = pic?.querySelector(':scope > img');
+  const source = card && findItem(card.dataset.sourceId);
+  if (!source || source.compositeParts || !img || !img.naturalWidth) return;
+  const index = Number(card.dataset.copyIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= normalizeCopies(source.copies)) return;
+  const item = {...source, ...(source.copyOverrides?.[index] || {})};
+  const crop = boundedItemCrop(item, layoutPlan(), img.naturalWidth, img.naturalHeight) || {zoom:1,x:0,y:0};
+  const rect = pic.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  sheetImageDrag = {id:event.pointerId, pic, img, source, index, crop, rect,
+    x:event.clientX,y:event.clientY, moved:false, next:crop};
+});
+sheetPreview.addEventListener('pointermove', event => {
+  const d = sheetImageDrag;
+  if (!d || d.id !== event.pointerId) return;
+  const dx = event.clientX-d.x, dy = event.clientY-d.y;
+  if (!d.moved && Math.hypot(dx,dy) < 4) return;
+  if (!d.moved) {
+    d.moved = true;
+    d.pic.setPointerCapture(event.pointerId);
+    d.pic.classList.add('dragging');
+  }
+  const t=sourceRect(d.crop);
+  const bounds = cropPanBounds(d.rect.width,d.rect.height,d.img.naturalWidth*t[2],d.img.naturalHeight*t[3],d.crop.zoom);
+  const clamp = (v,b) => Math.max(-b,Math.min(b,v));
+  d.next = {trim:t,bg:cropBackground(d.crop),zoom:d.crop.zoom,x:clamp(d.crop.x+dx*100/d.rect.width,bounds.x),
+    y:clamp(d.crop.y+dy*100/d.rect.height,bounds.y)};
+  paintCropImage(d.img,d.next,d.rect.width,d.rect.height,d.img.naturalWidth,d.img.naturalHeight);
+  event.preventDefault();
+});
+function finishSheetImageDrag(event, commit) {
+  const d = sheetImageDrag;
+  if (!d || d.id !== event.pointerId) return;
+  sheetImageDrag = null;
+  d.pic.classList.remove('dragging');
+  if (!d.moved) return;
+  suppressSheetClick = true;
+  if (commit) {
+    if (!d.source.copyOverrides) d.source.copyOverrides = {};
+    d.source.copyOverrides[d.index] = {...(d.source.copyOverrides[d.index] || {}), crop:{...d.next}};
+    d.source.copyTemplateIndex = d.index;
+    selectedSheetItemId = d.source.id;
+  }
+  renderGallery();
+  renderOutput();
+}
+window.addEventListener('pointerup', event => finishSheetImageDrag(event,true));
+window.addEventListener('pointercancel', event => finishSheetImageDrag(event,false));
+sheetPreview.addEventListener('lostpointercapture', event => finishSheetImageDrag(event,false));
+sheetPreview.addEventListener('dragstart', event => {
+  if (event.target.closest('.pic')) event.preventDefault();
+});
+sheetPreview.addEventListener('click', event => {
+  if (suppressSheetClick) { suppressSheetClick = false; return; }
+  editPreviewCard(event.target);
+});
 $('preview').addEventListener('keydown', event => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const card = event.target.closest('.sheet-card[data-source-id]');
