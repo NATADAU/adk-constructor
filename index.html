@@ -671,12 +671,15 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
 #trimStage { position:relative; margin:12px auto; touch-action:none; user-select:none; overflow:hidden; background:#fff; }
 #trimImage { display:block; width:100%; height:100%; pointer-events:none; }
 #trimFrame { position:absolute; box-sizing:border-box; border:2px solid #019BAB; box-shadow:0 0 0 1000px #0007; cursor:move; touch-action:none; }
-#trimFrame i { position:absolute; box-sizing:border-box; width:24px; height:24px; display:grid; place-items:center; background:white; color:#006d78; border:1px solid #019BAB; border-radius:5px; font: bold 19px/1 Arial,sans-serif; font-style:normal; }
+#trimFrame i { position:absolute; box-sizing:border-box; width:18px; height:18px; display:block; background:transparent; border:0; }
 #trimFrame [data-h=n] {left:50%;top:0;transform:translateX(-50%);cursor:ns-resize} #trimFrame [data-h=s] {left:50%;bottom:0;transform:translateX(-50%);cursor:ns-resize}
 #trimFrame [data-h=w] {left:0;top:50%;transform:translateY(-50%);cursor:ew-resize} #trimFrame [data-h=e] {right:0;top:50%;transform:translateY(-50%);cursor:ew-resize}
 #trimFrame [data-h=nw] {left:0;top:0;cursor:nwse-resize} #trimFrame [data-h=ne] {right:0;top:0;cursor:nesw-resize}
 #trimFrame [data-h=sw] {left:0;bottom:0;cursor:nesw-resize} #trimFrame [data-h=se] {right:0;bottom:0;cursor:nwse-resize}
 #trimFrame i { z-index:1; }
+#trimFrame [data-h=n], #trimFrame [data-h=s] { left:18px; right:18px; width:auto; height:10px; transform:none; }
+#trimFrame [data-h=w], #trimFrame [data-h=e] { top:18px; bottom:18px; height:auto; width:10px; transform:none; }
+#trimFrame [data-h=nw], #trimFrame [data-h=ne], #trimFrame [data-h=sw], #trimFrame [data-h=se] { z-index:2; }
 .crop-stage[hidden] { display:none; }
 .crop-stage.picking { cursor: crosshair; }
 #cropPipette[aria-pressed="true"] { background:#019BAB; color:white; }
@@ -903,7 +906,7 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
  <div class="crop-box">
   <h2 id="cropTitle">Размер и положение изображения</h2>
   <div class="crop-controls"><button type="button" id="sourceTrim">Обрезать изображение</button></div>
-   <div id="trimPanel" hidden><p>Перемещайте рамку или тяните за стрелки по сторонам и углам.</p><div id="trimStage"><img id="trimImage" alt="Исходное изображение"><div id="trimFrame"><i data-h="nw" aria-hidden="true">⤡</i><i data-h="ne" aria-hidden="true">⤢</i><i data-h="sw" aria-hidden="true">⤢</i><i data-h="se" aria-hidden="true">⤡</i><i data-h="n" aria-hidden="true">↕</i><i data-h="s" aria-hidden="true">↕</i><i data-h="w" aria-hidden="true">↔</i><i data-h="e" aria-hidden="true">↔</i></div></div><div class="crop-actions"><button type="button" id="trimFull">Всё изображение</button><button type="button" id="trimCancel">Отмена</button><button type="button" id="trimApply">Готово</button></div></div>
+   <div id="trimPanel" hidden><p>Перемещайте рамку или тяните за её стороны и углы.</p><div id="trimStage"><img id="trimImage" alt="Исходное изображение"><div id="trimFrame"><i data-h="nw" aria-hidden="true"></i><i data-h="ne" aria-hidden="true"></i><i data-h="sw" aria-hidden="true"></i><i data-h="se" aria-hidden="true"></i><i data-h="n" aria-hidden="true"></i><i data-h="s" aria-hidden="true"></i><i data-h="w" aria-hidden="true"></i><i data-h="e" aria-hidden="true"></i></div></div><div class="crop-actions"><button type="button" id="trimFull">Всё изображение</button><button type="button" id="trimCancel">Отмена</button><button type="button" id="trimApply">Готово</button></div></div>
    <div id="cropStage" class="crop-stage" tabindex="0" role="group" aria-label="Область кадрирования. Стрелки двигают изображение, плюс и минус меняют масштаб."><img id="cropImage" alt="Изображение для кадрирования"></div>
   <label class="crop-controls">Масштаб <input id="cropZoom" type="range" min="0.3" max="3" step="0.05" value="1"><span id="cropZoomValue">100%</span></label>
   <div class="crop-controls"><label for="cropFill">Цвет фона</label><input type="color" id="cropFill" value="#ffffff" aria-label="Цвет фона карточки"><button type="button" id="cropPipette" aria-pressed="false">Пипетка</button><span id="cropPickHint" role="status"></span></div>
