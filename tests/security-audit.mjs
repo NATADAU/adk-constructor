@@ -273,12 +273,20 @@ try {
     assert.equal(r,'#ffffff');
     assert.deepEqual(main.requests.filter(u=>!u.startsWith(origin)&&!u.startsWith('blob:')&&!u.startsWith('data:')&&u!=='about:blank'),[]);
   });
+  await test('D2d. Composite editor clears hidden caption and image elements on cancel', async()=>{
+    const r=await main.eval(`(async()=>{
+      openCompositeEditor();await addCompositeBlobs([await canvasFile(100,100,'#019bab','composite.png','image/png')]);
+      $('compositeCaption').value='ZZ-TEST-COMPOSITE';closeCompositeEditor(false);
+      return {caption:$('compositeCaption').value,images:$('compositeStage').querySelectorAll('img').length,thumbs:$('compositeThumbnails').children.length};
+    })()`);
+    assert.deepEqual(r,{caption:'',images:0,thumbs:0});
+  });
   await test('D3. After reset the caption text is absent from the whole DOM (text, attributes, field values)', async () => {
     const r = await main.eval(`(()=>{const all=[...document.querySelectorAll('*')];let hit=[];
       for(const el of all){if(el.value&&String(el.value).includes('ZZ-TEST'))hit.push(el.id||el.tagName);
         for(const a of el.attributes)if(a.value.includes('ZZ-TEST'))hit.push(el.tagName+'@'+a.name);}
       if(document.documentElement.textContent.includes('ZZ-TEST'))hit.push('textContent');return hit;})()`);
-    assert.deepEqual(r, []);
+    assert.deepEqual(r, [], 'Remaining DOM data: '+JSON.stringify(r));
   });
   await test('D4. JavaScript heap snapshot after reset and garbage collection does not contain the caption text', async () => {
     // The marker is rebuilt in the page, so the evaluated source text itself does not contain it.
@@ -626,7 +634,9 @@ try {
     assert.ok(!hit, 'found: ' + (hit && hit[0]));
     // The only fetch is for a blob: address (own image data).
     const fetches = [...script.matchAll(/fetch\(([^)]*)\)/g)].map(m => m[1]);
-    assert.deepEqual(fetches, ['item.url']);
+    assert.deepEqual(fetches, ["url,{mode:'cors',credentials:'omit',redirect:'follow'}",'item.url']);
+    assert.ok(html.includes("connect-src blob:;"), 'CSP must block external fetches');
+    assert.ok(script.includes("url.protocol!=='https:' && url.protocol!=='http:'"), 'URL import must reject other schemes');
     assert.ok(/item\.url\.startsWith\('blob:'\)/.test(script));
   });
   await test('K6. Old address page ADK_Card_Designer.html only redirects to its own folder (no open redirect)', () => {
@@ -639,7 +649,7 @@ try {
     const files = execSync('git ls-files', { cwd: new URL('..', import.meta.url) }).toString().split('\n').filter(Boolean);
     const bad = files.filter(f => /\.(png|jpe?g|webp|gif|heic|zip|pdf|pem|key|env|p12|sqlite|db)$/i.test(f));
     assert.deepEqual(bad, []);
-    const secret = /(ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*['"][^'"]{8,})/i;
+    const secret = /(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*['"][^'"]{8,})/i;
     for (const f of files) { if (/\.(md|html|mjs|yml|json|js)$/.test(f)) assert.ok(!secret.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')), 'possible secret in ' + f); }
   });
   // =========================================================
