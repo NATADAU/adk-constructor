@@ -233,6 +233,46 @@ try {
     assert.ok(!r.src, 'cropImage still references a photo: ' + r.src);
     assert.equal(r.cap, '', 'cropCaption still contains: ' + r.cap);
   });
+  await test('D2a. Source trim releases its image reference on cancel and apply; crop editor clears on close', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,300,'#019bab','trim.png','image/png')]);
+      const item=state.items[0];openCrop(item);
+      await $('cropImage').decode();
+      $('sourceTrim').click();
+      const opened=!!$('trimImage').getAttribute('src')&&!$('trimPanel').hidden;
+      $('trimCancel').click();
+      const canceled=!$('trimImage').hasAttribute('src')&&$('trimPanel').hidden;
+      $('sourceTrim').click();trimDraft=[.1,.2,.7,.6];$('trimApply').click();
+      const applied=!$('trimImage').hasAttribute('src')&&cropDraft.trim[2]===.7;
+      $('cropFill').value='#123456';$('cropFill').dispatchEvent(new Event('input'));
+      $('cropCancel').click();
+      return {opened,canceled,applied,closed:!$('cropImage').hasAttribute('src')&&!$('trimImage').hasAttribute('src'),
+        draft:cropDraft,fill:$('cropFill').value,trim:trimDraft};
+    })()`);
+    assert.deepEqual(r,{opened:true,canceled:true,applied:true,closed:true,draft:{zoom:1,x:0,y:0},fill:'#ffffff',trim:[0,0,1,1]});
+    await main.eval('resetAll()');
+  });
+  await test('D2b. Reset during source trimming clears original image, caption and draft', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,300,'#019bab','reset.png','image/png')]);
+      openCrop(state.items[0]);await $('cropImage').decode();$('sourceTrim').click();
+      $('cropCaption').value='ZZ-TEST-RESET';resetAll();
+      return {items:state.items.length,src:$('cropImage').getAttribute('src'),trim:$('trimImage').getAttribute('src'),
+        cap:$('cropCaption').value,closed:$('cropDialog').hidden,drag:sheetImageDrag===null,trimDrag:trimDrag===null};
+    })()`);
+    assert.deepEqual(r,{items:0,src:null,trim:null,cap:'',closed:true,drag:true,trimDrag:true});
+  });
+  await test('D2c. Pipette samples locally and generates no external requests', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,400,'#019bab','color.png','image/png')]);
+      openCrop(state.items[0]);await $('cropImage').decode();drawCrop();
+      const b=$('cropStage').getBoundingClientRect();setCropPicking(true);
+      sampleCropColor(b.left+b.width/2,b.top+b.height/2);
+      const color=cropDraft.bg;closeCrop();resetAll();return color;
+    })()`);
+    assert.equal(r,'#ffffff');
+    assert.deepEqual(main.requests.filter(u=>!u.startsWith(origin)&&!u.startsWith('blob:')&&!u.startsWith('data:')&&u!=='about:blank'),[]);
+  });
   await test('D3. After reset the caption text is absent from the whole DOM (text, attributes, field values)', async () => {
     const r = await main.eval(`(()=>{const all=[...document.querySelectorAll('*')];let hit=[];
       for(const el of all){if(el.value&&String(el.value).includes('ZZ-TEST'))hit.push(el.id||el.tagName);
