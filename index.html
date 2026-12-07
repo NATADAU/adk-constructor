@@ -1511,10 +1511,11 @@ function renderMobileCardPreview(plan = layoutPlan()) {
   const box=$('mobileCaptionPreview'), stage=$('mobilePreviewStage'), choice=$('mobilePreviewChoice');
   if (!box) return;
   // Avoid extra image decoding and DOM work in the desktop layout.
-  if (window.innerWidth > 1024 && state.pane !== 'settings') return;
   const entries=slots();
   if (!entries.length || plan.error) {
     stage.replaceChildren();
+    choice.replaceChildren();
+    mobilePreviewItemId=null;
     const message=document.createElement('p');
     message.className='size-now';
     message.textContent=plan.error || 'Добавьте изображение, чтобы увидеть карточку.';
@@ -1523,10 +1524,12 @@ function renderMobileCardPreview(plan = layoutPlan()) {
     $('mobilePreviewWarning').hidden=true;
     return;
   }
+  if (window.innerWidth > 1024 && state.pane !== 'settings') return;
   const selected=entries.find(it=>it._sourceId===mobilePreviewItemId || it.id===mobilePreviewItemId) || entries[0];
   mobilePreviewItemId=selected._sourceId || selected.id;
   const unique=entries.filter((it,i)=>entries.findIndex(other=>(other._sourceId||other.id)===(it._sourceId||it.id))===i);
   choice.hidden=unique.length<2;
+  if (choice.hidden) choice.replaceChildren();
   if (!choice.hidden) {
     choice.replaceChildren();
     unique.forEach((it,i)=>{
@@ -1890,6 +1893,9 @@ function closeCompositeEditor(save) {
   compositeAddedUrls.clear();
   compositeSelected = -1;
   $('compositeFiles').value = '';
+  $('compositeCaption').value = '';
+  $('compositeStage').replaceChildren();
+  $('compositeThumbnails').replaceChildren();
   $('compositeDialog').hidden = true;
   document.body.style.overflow = '';
   if (save) {
