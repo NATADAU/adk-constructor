@@ -492,6 +492,9 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
 }
 .sheet-view .sheet-card.ghost-edge { outline: 1px dashed #B9CDD1; outline-offset: -1px; }
 #preview .sheet-card { cursor: pointer; }
+#preview .sheet-card[data-source-id] .pic:has(> img) { cursor: grab; touch-action: none; user-select: none; }
+#preview .sheet-card[data-source-id] .pic.dragging { cursor: grabbing; }
+#preview .pic > img { -webkit-user-drag: none; }
 #preview .sheet-card:focus-visible { outline: 3px solid #005e6d; outline-offset: -3px; }
 #preview .sheet-card:hover { box-shadow: inset 0 0 0 2px #007c8b; }
 @media print { #preview .sheet-card { cursor: auto; } }
@@ -838,7 +841,7 @@ input[type="color"].control { width: 64px; padding: 4px; min-height: var(--touch
         </div>
         <p class="sheet-quantity-status" id="sheetQuantityStatus" role="status" aria-live="polite"></p>
       </div>
-      <p class="sheet-edit-hint" id="sheetEditHint" hidden>Нажмите на нужную карточку на листе, чтобы изменить только её размер, положение или подпись.</p>
+      <p class="sheet-edit-hint" id="sheetEditHint" hidden>Перетащите изображение внутри карточки или нажмите на карточку, чтобы изменить размер и подпись.</p>
       <p class="caption-warning" id="previewCaptionWarning" role="alert" hidden></p>
       <div class="preview-toolbar">
         <div class="print-actions">
@@ -2138,8 +2141,8 @@ function updateCaptionWarnings(plan) {
 function cropPanBounds(viewW, viewH, imageW, imageH, zoom) {
   if (!(viewW > 0 && viewH > 0 && imageW > 0 && imageH > 0 && zoom > 0)) return { x: 0, y: 0 };
   const fit = Math.min(viewW / imageW, viewH / imageH);
-  return { x: Math.max(0, (imageW * fit * zoom - viewW) / (2 * viewW) * 100),
-           y: Math.max(0, (imageH * fit * zoom - viewH) / (2 * viewH) * 100) };
+  return { x: Math.abs(imageW * fit * zoom - viewW) / (2 * viewW) * 100,
+           y: Math.abs(imageH * fit * zoom - viewH) / (2 * viewH) * 100 };
 }
 // The saved crop remains unchanged. Its visible position is clamped separately
 // for each card size, so switching sizes never introduces an invalid offset.
@@ -3187,7 +3190,69 @@ function editPreviewCard(target) {
   syncSheetQuantity();
   openCrop(source,index);
 }
-$('preview').addEventListener('click', event => editPreviewCard(event.target));
+let sheetImageDrag = null;
+let suppressSheetClick = false;
+const sheetPreview = $('preview');
+sheetPreview.addEventListener('pointerdown', event => {
+  suppressSheetClick = false;
+  if (!event.isPrimary || event.button !== 0 || state.mode === 'matching') return;
+  const pic = event.target.closest('.pic');
+  const card = pic?.closest('.sheet-card[data-source-id]');
+  const img = pic?.querySelector(':scope > img');
+  const source = card && findItem(card.dataset.sourceId);
+  if (!source || source.compositeParts || !img || !img.naturalWidth) return;
+  const index = Number(card.dataset.copyIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= normalizeCopies(source.copies)) return;
+  const item = {...source, ...(source.copyOverrides?.[index] || {})};
+  const crop = boundedItemCrop(item, layoutPlan(), img.naturalWidth, img.naturalHeight) || {zoom:1,x:0,y:0};
+  const rect = pic.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  sheetImageDrag = {id:event.pointerId, pic, img, source, index, crop, rect,
+    x:event.clientX,y:event.clientY, moved:false, next:crop};
+});
+sheetPreview.addEventListener('pointermove', event => {
+  const d = sheetImageDrag;
+  if (!d || d.id !== event.pointerId) return;
+  const dx = event.clientX-d.x, dy = event.clientY-d.y;
+  if (!d.moved && Math.hypot(dx,dy) < 4) return;
+  if (!d.moved) {
+    d.moved = true;
+    d.pic.setPointerCapture(event.pointerId);
+    d.pic.classList.add('dragging');
+  }
+  const bounds = cropPanBounds(d.rect.width,d.rect.height,d.img.naturalWidth,d.img.naturalHeight,d.crop.zoom);
+  const clamp = (v,b) => Math.max(-b,Math.min(b,v));
+  d.next = {zoom:d.crop.zoom,x:clamp(d.crop.x+dx*100/d.rect.width,bounds.x),
+    y:clamp(d.crop.y+dy*100/d.rect.height,bounds.y)};
+  d.img.style.transform = 'translate('+d.next.x+'%, '+d.next.y+'%) scale('+d.next.zoom+')';
+  event.preventDefault();
+});
+function finishSheetImageDrag(event, commit) {
+  const d = sheetImageDrag;
+  if (!d || d.id !== event.pointerId) return;
+  sheetImageDrag = null;
+  d.pic.classList.remove('dragging');
+  if (!d.moved) return;
+  suppressSheetClick = true;
+  if (commit) {
+    if (!d.source.copyOverrides) d.source.copyOverrides = {};
+    d.source.copyOverrides[d.index] = {...(d.source.copyOverrides[d.index] || {}), crop:{...d.next}};
+    d.source.copyTemplateIndex = d.index;
+    selectedSheetItemId = d.source.id;
+  }
+  renderGallery();
+  renderOutput();
+}
+window.addEventListener('pointerup', event => finishSheetImageDrag(event,true));
+window.addEventListener('pointercancel', event => finishSheetImageDrag(event,false));
+sheetPreview.addEventListener('lostpointercapture', event => finishSheetImageDrag(event,false));
+sheetPreview.addEventListener('dragstart', event => {
+  if (event.target.closest('.pic')) event.preventDefault();
+});
+sheetPreview.addEventListener('click', event => {
+  if (suppressSheetClick) { suppressSheetClick = false; return; }
+  editPreviewCard(event.target);
+});
 $('preview').addEventListener('keydown', event => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const card = event.target.closest('.sheet-card[data-source-id]');
