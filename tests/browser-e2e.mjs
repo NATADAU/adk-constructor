@@ -1325,6 +1325,32 @@ try {
     assert.ok(result[1].font>=8.4,JSON.stringify(result));
     assert.ok(result[1].font>result[0].font,JSON.stringify(result));
   });
+  await test('Gallery editor reopens the latest cropped copy and preserves crop when adding a caption',async()=>{
+    const p=await browser.newPage({viewport:{width:1280,height:900}});
+    try {
+      await p.goto(pathToFileURL(resolve('index.html')).href);
+      const result=await p.evaluate(async()=>{
+        const c=document.createElement('canvas');c.width=400;c.height=400;
+        c.getContext('2d').fillRect(0,0,400,400);
+        const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+        await addFiles([new File([blob],'synthetic.png',{type:'image/png'})]);
+        const item=state.items[0];openCrop(item,0);await $('cropImage').decode();
+        $('sourceTrim').click();trimDraft=[.1,.2,.5,.5];$('trimApply').click();
+        cropDraft.zoom=1.2;cropDraft.x=5;cropDraft.y=-5;cropDraft.bg='#123456';drawCrop();
+        $('cropApply').click();setItemCopies(item,15);renderGallery();renderOutput();
+        const before=JSON.stringify(item.copyOverrides[0].crop);
+        document.querySelector('#gallery .crop-btn').click();await $('cropImage').decode();drawCrop();
+        const reopened=JSON.stringify(cropDraft);
+        const index=editingCopy?.copyIndex;
+        $('cropCaption').value='КОТ';$('cropApply').click();
+        return {before,reopened,index,after:JSON.stringify(item.copyOverrides[0].crop),
+          caption:item.copyOverrides[0].caption,count:item.copies,other:JSON.stringify(item.copyOverrides[1].crop)};
+      });
+      assert.equal(result.index,0);assert.equal(result.reopened,result.before);
+      assert.equal(result.after,result.before);assert.equal(result.other,result.before);
+      assert.equal(result.caption,'КОТ');assert.equal(result.count,15);
+    } finally {await p.close();}
+  });
   await test('Stress: 12 synthetic photographs, 120 cards, repeated edits and multipage PDF with cleanup',async()=>{
     const stress=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     try {

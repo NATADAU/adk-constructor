@@ -3443,7 +3443,12 @@ $('gallery').addEventListener('click', event => {
   }
   if (event.target.closest('.crop-btn')) {
     if (item.compositeParts) openCompositeEditor(item);
-    else openCrop(item);
+    else {
+      const templateIndex=item.copyTemplateIndex;
+      const hasTemplate=Number.isInteger(templateIndex) && templateIndex>=0 &&
+        templateIndex<normalizeCopies(item.copies) && item.copyOverrides?.[templateIndex];
+      openCrop(item,hasTemplate?templateIndex:null);
+    }
     return;
   }
 
