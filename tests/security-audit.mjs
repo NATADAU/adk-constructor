@@ -233,24 +233,96 @@ try {
     assert.ok(!r.src, 'cropImage still references a photo: ' + r.src);
     assert.equal(r.cap, '', 'cropCaption still contains: ' + r.cap);
   });
+  await test('D2a. Source trim releases its image reference on cancel and apply; crop editor clears on close', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,300,'#019bab','trim.png','image/png')]);
+      const item=state.items[0];openCrop(item);
+      await $('cropImage').decode();
+      $('sourceTrim').click();
+      const opened=!!$('trimImage').getAttribute('src')&&!$('trimPanel').hidden;
+      $('trimCancel').click();
+      const canceled=!$('trimImage').hasAttribute('src')&&$('trimPanel').hidden;
+      $('sourceTrim').click();trimDraft=[.1,.2,.7,.6];$('trimApply').click();
+      const applied=!$('trimImage').hasAttribute('src')&&cropDraft.trim[2]===.7;
+      $('cropFill').value='#123456';$('cropFill').dispatchEvent(new Event('input'));
+      $('cropCancel').click();
+      return {opened,canceled,applied,closed:!$('cropImage').hasAttribute('src')&&!$('trimImage').hasAttribute('src'),
+        draft:cropDraft,fill:$('cropFill').value,trim:trimDraft};
+    })()`);
+    assert.deepEqual(r,{opened:true,canceled:true,applied:true,closed:true,draft:{zoom:1,x:0,y:0},fill:'#ffffff',trim:[0,0,1,1]});
+    await main.eval('resetAll()');
+  });
+  await test('D2b. Reset during source trimming clears original image, caption and draft', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,300,'#019bab','reset.png','image/png')]);
+      openCrop(state.items[0]);await $('cropImage').decode();$('sourceTrim').click();
+      $('cropCaption').value='ZZ-TEST-RESET';resetAll();
+      return {items:state.items.length,src:$('cropImage').getAttribute('src'),trim:$('trimImage').getAttribute('src'),
+        cap:$('cropCaption').value,closed:$('cropDialog').hidden,drag:sheetImageDrag===null,trimDrag:trimDrag===null};
+    })()`);
+    assert.deepEqual(r,{items:0,src:null,trim:null,cap:'',closed:true,drag:true,trimDrag:true});
+  });
+  await test('D2c. Pipette samples locally and generates no external requests', async () => {
+    const r=await main.eval(`(async()=>{
+      await addFiles([await canvasFile(400,400,'#019bab','color.png','image/png')]);
+      openCrop(state.items[0]);await $('cropImage').decode();drawCrop();
+      const b=$('cropStage').getBoundingClientRect();setCropPicking(true);
+      sampleCropColor(b.left+b.width/2,b.top+b.height/2);
+      const color=cropDraft.bg;closeCrop();resetAll();return color;
+    })()`);
+    assert.equal(r,'#ffffff');
+    assert.deepEqual(main.requests.filter(u=>!u.startsWith(origin)&&!u.startsWith('blob:')&&!u.startsWith('data:')&&u!=='about:blank'),[]);
+  });
+  await test('D2d. Composite editor clears hidden caption and image elements on cancel', async()=>{
+    const r=await main.eval(`(async()=>{
+      openCompositeEditor();await addCompositeBlobs([await canvasFile(100,100,'#019bab','composite.png','image/png')]);
+      $('compositeCaption').value='ZZ-TEST-COMPOSITE';closeCompositeEditor(false);
+      return {caption:$('compositeCaption').value,images:$('compositeStage').querySelectorAll('img').length,thumbs:$('compositeThumbnails').children.length};
+    })()`);
+    assert.deepEqual(r,{caption:'',images:0,thumbs:0});
+  });
   await test('D3. After reset the caption text is absent from the whole DOM (text, attributes, field values)', async () => {
     const r = await main.eval(`(()=>{const all=[...document.querySelectorAll('*')];let hit=[];
       for(const el of all){if(el.value&&String(el.value).includes('ZZ-TEST'))hit.push(el.id||el.tagName);
         for(const a of el.attributes)if(a.value.includes('ZZ-TEST'))hit.push(el.tagName+'@'+a.name);}
       if(document.documentElement.textContent.includes('ZZ-TEST'))hit.push('textContent');return hit;})()`);
-    assert.deepEqual(r, []);
+    assert.deepEqual(r, [], 'Remaining DOM data: '+JSON.stringify(r));
   });
   await test('D4. JavaScript heap snapshot after reset and garbage collection does not contain the caption text', async () => {
-    // The marker is rebuilt in the page, so the evaluated source text itself does not contain it.
-    await main.eval(`(async()=>{await addFiles([await canvasFile(400,400,'#019bab','h.png','image/png')]);
-      const name=['HEAP','MARK','ER','4f2c'].join('-');state.items[0].caption=name;renderGallery();renderOutput();await buildPdfFile();})()`);
-    await main.eval(`document.getElementById('reset').click()`);
-    await main.send('HeapProfiler.enable'); await main.send('HeapProfiler.collectGarbage'); await main.send('HeapProfiler.collectGarbage');
-    let snap = ''; const h = m => { if (m.sessionId === main.sessionId && m.method === 'HeapProfiler.addHeapSnapshotChunk') snap += m.params.chunk; };
-    handlers.push(h);
-    await main.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
-    assert.ok(snap.length > 100000, 'snapshot too small');
-    assert.ok(!snap.includes('HEAP-MARK-ER-4f2c'), 'caption string still present in JS heap');
+    // Use a fresh page and an unpredictable marker supplied as numeric codes;
+    // the literal string never appears in the evaluated source or CDP commands.
+    const heapPage=await newPage();
+    try {
+      await heapPage.open();await heapPage.eval(pageHelpers);
+      const marker='HEAP-'+crypto.randomUUID();
+      const codes=Array.from(marker,c=>c.charCodeAt(0));
+      await heapPage.eval(`(async()=>{await addFiles([await canvasFile(400,400,'#019bab','h.png','image/png')]);
+        state.items[0].caption=String.fromCharCode(...${JSON.stringify(codes)});
+        renderGallery();renderOutput();await buildPdfFile();})()`);
+      await heapPage.eval("document.getElementById('reset').click()");
+      await heapPage.eval("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+      await heapPage.send('HeapProfiler.enable');
+      await heapPage.send('HeapProfiler.collectGarbage');await heapPage.send('HeapProfiler.collectGarbage');
+      let snap='';const h=m=>{if(m.sessionId===heapPage.sessionId&&m.method==='HeapProfiler.addHeapSnapshotChunk')snap+=m.params.chunk;};
+      handlers.push(h);
+      try {await heapPage.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});}
+      finally {handlers.splice(handlers.indexOf(h),1);}
+      assert.ok(snap.length>100000,'snapshot too small');
+      if(snap.includes(marker)){
+        const parsed=JSON.parse(snap),strings=parsed.strings;
+        const fields=parsed.snapshot.meta.node_fields,edgeFields=parsed.snapshot.meta.edge_fields;
+        const nodes=parsed.nodes,edges=parsed.edges,stride=fields.length,es=edgeFields.length;
+        const nameIndex=fields.indexOf('name'),countIndex=fields.indexOf('edge_count'),toIndex=edgeFields.indexOf('to_node');
+        const targets=new Set();
+        for(let i=0;i<nodes.length;i+=stride)if(strings[nodes[i+nameIndex]]?.includes(marker))targets.add(i);
+        const incoming=[];let k=0;
+        for(let i=0;i<nodes.length;i+=stride){
+          for(let j=0;j<nodes[i+countIndex];j++,k+=es)if(targets.has(edges[k+toIndex]))incoming.push({from:strings[nodes[i+nameIndex]]?.slice(0,100),edge:strings[edges[k+1]]?.slice(0,100)});
+        }
+        console.error('HEAP_RETAINERS '+JSON.stringify(incoming.slice(0,25)));
+      }
+      assert.ok(!snap.includes(marker),'caption string still present in JS heap');
+    } finally {await heapPage.close();}
   });
 
   // =========================================================
@@ -586,7 +658,9 @@ try {
     assert.ok(!hit, 'found: ' + (hit && hit[0]));
     // The only fetch is for a blob: address (own image data).
     const fetches = [...script.matchAll(/fetch\(([^)]*)\)/g)].map(m => m[1]);
-    assert.deepEqual(fetches, ['item.url']);
+    assert.deepEqual(fetches, ["url,{mode:'cors',credentials:'omit',redirect:'follow'}",'item.url']);
+    assert.ok(html.includes("connect-src blob:;"), 'CSP must block external fetches');
+    assert.ok(script.includes("url.protocol!=='https:' && url.protocol!=='http:'"), 'URL import must reject other schemes');
     assert.ok(/item\.url\.startsWith\('blob:'\)/.test(script));
   });
   await test('K6. Old address page ADK_Card_Designer.html only redirects to its own folder (no open redirect)', () => {
@@ -599,7 +673,7 @@ try {
     const files = execSync('git ls-files', { cwd: new URL('..', import.meta.url) }).toString().split('\n').filter(Boolean);
     const bad = files.filter(f => /\.(png|jpe?g|webp|gif|heic|zip|pdf|pem|key|env|p12|sqlite|db)$/i.test(f));
     assert.deepEqual(bad, []);
-    const secret = /(ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*['"][^'"]{8,})/i;
+    const secret = /(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*['"][^'"]{8,})/i;
     for (const f of files) { if (/\.(md|html|mjs|yml|json|js)$/.test(f)) assert.ok(!secret.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')), 'possible secret in ' + f); }
   });
   // =========================================================

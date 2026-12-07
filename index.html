@@ -1511,10 +1511,11 @@ function renderMobileCardPreview(plan = layoutPlan()) {
   const box=$('mobileCaptionPreview'), stage=$('mobilePreviewStage'), choice=$('mobilePreviewChoice');
   if (!box) return;
   // Avoid extra image decoding and DOM work in the desktop layout.
-  if (window.innerWidth > 1024 && state.pane !== 'settings') return;
   const entries=slots();
   if (!entries.length || plan.error) {
     stage.replaceChildren();
+    choice.replaceChildren();
+    mobilePreviewItemId=null;
     const message=document.createElement('p');
     message.className='size-now';
     message.textContent=plan.error || 'Добавьте изображение, чтобы увидеть карточку.';
@@ -1523,10 +1524,12 @@ function renderMobileCardPreview(plan = layoutPlan()) {
     $('mobilePreviewWarning').hidden=true;
     return;
   }
+  if (window.innerWidth > 1024 && state.pane !== 'settings') return;
   const selected=entries.find(it=>it._sourceId===mobilePreviewItemId || it.id===mobilePreviewItemId) || entries[0];
   mobilePreviewItemId=selected._sourceId || selected.id;
   const unique=entries.filter((it,i)=>entries.findIndex(other=>(other._sourceId||other.id)===(it._sourceId||it.id))===i);
   choice.hidden=unique.length<2;
+  if (choice.hidden) choice.replaceChildren();
   if (!choice.hidden) {
     choice.replaceChildren();
     unique.forEach((it,i)=>{
@@ -1890,6 +1893,9 @@ function closeCompositeEditor(save) {
   compositeAddedUrls.clear();
   compositeSelected = -1;
   $('compositeFiles').value = '';
+  $('compositeCaption').value = '';
+  $('compositeStage').replaceChildren();
+  $('compositeThumbnails').replaceChildren();
   $('compositeDialog').hidden = true;
   document.body.style.overflow = '';
   if (save) {
@@ -2272,6 +2278,11 @@ function closeCrop() {
   // Do not keep the last photo or typed name in the hidden dialog after it closes.
   $('cropImage').removeAttribute('src');
   $('cropCaption').value = '';
+  cropDraft={zoom:1,x:0,y:0};
+  $('cropFill').value='#ffffff';
+  $('cropStage').style.backgroundColor='#ffffff';
+  $('cropZoom').value='1';
+  $('cropZoomValue').textContent='100%';
   endCropDrag();
   if (cropReturnFocus && cropReturnFocus.isConnected) cropReturnFocus.focus();
   cropReturnFocus = null;
@@ -2322,6 +2333,9 @@ function drawTrimFrame(){
 }
 function closeSourceTrim(){
   $('trimPanel').hidden=true; $('cropStage').hidden=false; trimDrag=null;
+  $('trimImage').removeAttribute('src');
+  trimDraft=[0,0,1,1];
+  drawTrimFrame();
 }
 $('sourceTrim').addEventListener('click',()=>{
   const img=$('cropImage'); if(!img.naturalWidth)return;
@@ -2608,6 +2622,11 @@ async function addFiles(list) {
   }
 }
 function resetAll() {
+  if (!$('cropDialog').hidden) closeCrop();
+  else closeSourceTrim();
+  if (compositeDraft) closeCompositeEditor(false);
+  if (sheetImageDrag) { sheetImageDrag.pic.classList.remove('dragging'); sheetImageDrag=null; }
+  suppressSheetClick=false;
   state.items.forEach(item => (item.compositeParts ? item.compositeParts.map(p => p.url) : [item.url])
     .forEach(url => URL.revokeObjectURL(url)));
   clearExportBitmapCache();
