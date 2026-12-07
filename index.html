@@ -2272,6 +2272,11 @@ function closeCrop() {
   // Do not keep the last photo or typed name in the hidden dialog after it closes.
   $('cropImage').removeAttribute('src');
   $('cropCaption').value = '';
+  cropDraft={zoom:1,x:0,y:0};
+  $('cropFill').value='#ffffff';
+  $('cropStage').style.backgroundColor='#ffffff';
+  $('cropZoom').value='1';
+  $('cropZoomValue').textContent='100%';
   endCropDrag();
   if (cropReturnFocus && cropReturnFocus.isConnected) cropReturnFocus.focus();
   cropReturnFocus = null;
@@ -2322,6 +2327,9 @@ function drawTrimFrame(){
 }
 function closeSourceTrim(){
   $('trimPanel').hidden=true; $('cropStage').hidden=false; trimDrag=null;
+  $('trimImage').removeAttribute('src');
+  trimDraft=[0,0,1,1];
+  drawTrimFrame();
 }
 $('sourceTrim').addEventListener('click',()=>{
   const img=$('cropImage'); if(!img.naturalWidth)return;
@@ -2608,6 +2616,11 @@ async function addFiles(list) {
   }
 }
 function resetAll() {
+  if (!$('cropDialog').hidden) closeCrop();
+  else closeSourceTrim();
+  if (compositeDraft) closeCompositeEditor(false);
+  if (sheetImageDrag) { sheetImageDrag.pic.classList.remove('dragging'); sheetImageDrag=null; }
+  suppressSheetClick=false;
   state.items.forEach(item => (item.compositeParts ? item.compositeParts.map(p => p.url) : [item.url])
     .forEach(url => URL.revokeObjectURL(url)));
   clearExportBitmapCache();
