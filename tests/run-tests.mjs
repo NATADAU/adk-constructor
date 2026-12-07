@@ -37,7 +37,7 @@ const state = { paper:'a4', orient:'portrait',sizeMode:'50',wCm:5,hCm:5,margin:1
   mode:'cards',items:[] };
 const ctx = createContext({ state, console });
 for (const name of ['normalizeCopies','pageMm','cardMm','borderWidth','cmLabel','layoutPlan',
-  'slots','splitPages','captionShown','captionLayout','cropViewport','cropPanBounds','boundedItemCrop']) {
+  'slots','splitPages','captionShown','captionLayout','cropViewport','sourceRect','cropBackground','cropPanBounds','boundedItemCrop']) {
   new Script(extract(name)).runInContext(ctx);
 }
 const call = (name,...args) => ctx[name](...args);
@@ -78,31 +78,45 @@ test('Crop viewport reserves border and caption', () => {
   const yes=call('cropViewport',p,true), no=call('cropViewport',p,false);
   assert.ok(no.h>yes.h);assert.ok(yes.w>0);assert.ok(yes.h>0);
 });
-test('No empty areas for square crop at 200%', () => {
+test('Square image can pan freely at 200% while remaining visible', () => {
   const b=call('cropPanBounds',100,100,100,100,2);
-  assert.equal(b.x,50);assert.equal(b.y,50);
+  assert.equal(b.x,140);assert.equal(b.y,140);
 });
-test('Portrait image cannot pan horizontally at 100%', () => {
+test('Portrait image can pan on both axes at 100%', () => {
   const b=call('cropPanBounds',100,100,100,200,1);
-  assert.equal(b.x,0);assert.equal(b.y,0);
+  assert.equal(b.x,70);assert.equal(b.y,90);
 });
-test('Nonmatching aspect: pan only in occupied axis', () => {
+test('Nonmatching aspect: both axes remain movable', () => {
   const b=call('cropPanBounds',100,100,100,200,2);
-  assert.equal(b.x,0);assert.equal(b.y,50);
+  assert.equal(b.x,90);assert.equal(b.y,140);
 });
 test('P1-3: saved crop is clamped only for the current card aspect ratio', () => {
-  const item={id:'crop',caption:'',copies:1,w:1600,h:900,crop:{zoom:1.6,x:0,y:30}};
+  const item={id:'crop',caption:'',copies:1,w:1600,h:900,crop:{zoom:1.6,x:0,y:999}};
   const original={...item.crop};
   state.sizeMode='custom';
   state.wCm=10;state.hCm=5;
   const horizontal=call('boundedItemCrop',item,call('layoutPlan'));
-  assert.ok(horizontal.y>0);
+  assert.ok(horizontal.y>0 && horizontal.y<999);
   state.wCm=5;state.hCm=10;
   const vertical=call('boundedItemCrop',item,call('layoutPlan'));
-  assert.equal(vertical.y,0);
+  assert.ok(vertical.y>0 && vertical.y<999);
+  assert.notEqual(vertical.y,horizontal.y);
   assert.ok(vertical.x===0);
   assert.deepEqual(item.crop,original);
   state.sizeMode='50';state.wCm=5;state.hCm=5;
+});
+test('Reduced images can move in both directions',()=>{
+  const b=call('cropPanBounds',100,100,100,100,.3);
+  assert.equal(b.x,62);assert.equal(b.y,62);
+});
+test('Source trimming changes effective crop dimensions without mutating the source',()=>{
+  const item={caption:'',w:200,h:100,crop:{zoom:1,x:999,y:999,bg:'#123456',trim:[.25,0,.5,1]}};
+  const p=call('layoutPlan'),v=call('cropViewport',p,false);
+  const expected=call('cropPanBounds',v.w,v.h,100,100,1);
+  const actual=call('boundedItemCrop',item,p);
+  assert.equal(actual.x,expected.x);assert.equal(actual.y,expected.y);
+  assert.equal(actual.bg,'#123456');assert.equal(item.crop.x,999);
+  assert.equal(JSON.stringify(actual.trim),'[0.25,0,0.5,1]');
 });
 test('Invalid geometry is safe', () => {
   const b=call('cropPanBounds',0,100,100,200,2);
